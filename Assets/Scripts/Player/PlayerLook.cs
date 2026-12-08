@@ -13,6 +13,8 @@ public class PlayerLook : MonoBehaviour
     private float pitch;
     private Vector3 offset;
 
+    private bool canLook = true;
+
     void Start()
     {
         if (target == null)
@@ -36,14 +38,33 @@ public class PlayerLook : MonoBehaviour
 
     public void ProcessLook(Vector2 input)
     {
+        if (!canLook)
+            return;
+
         yaw += input.x * sensitivity;
         pitch -= input.y * sensitivity;
 
         pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
 
+        UpdateCameraPosition();
+    }
+
+    private void UpdateCameraPosition()
+    {
         Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
 
         transform.rotation = rotation;
         transform.position = target.position + rotation * offset;
+    }
+
+    public void SetLookEnabled(bool state)
+    {
+        canLook = state;
+
+        if (canLook)
+        {
+            // Update camera to respawned player position
+            UpdateCameraPosition();
+        }
     }
 }
