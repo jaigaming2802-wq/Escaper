@@ -1,5 +1,7 @@
 
 using UnityEngine;
+using UnityEngine.AI;
+using System.Collections.Generic;
 
 public class WorldStateManager : MonoBehaviour
 {
@@ -15,6 +17,11 @@ public class WorldStateManager : MonoBehaviour
     private bool[] savedKinematicStates;
     private bool[] savedGravityStates;
 
+    private NavMeshAgent[] enemies;
+
+    private Vector3[] enemyStartingPositions;
+    private Quaternion[] enemyStartingRotations;
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -25,20 +32,23 @@ public class WorldStateManager : MonoBehaviour
 
         Instance = this;
 
-        // Include inactive room objects
+        FindWorldObjects();
+    }
+
+    private void FindWorldObjects()
+    {
+        // Find all Rigidbody objects
         Rigidbody[] allRigidbodies =
             FindObjectsByType<Rigidbody>(
                 FindObjectsInactive.Include,
                 FindObjectsSortMode.None
             );
 
-        // Exclude Player
-        System.Collections.Generic.List<Rigidbody> objects =
-            new System.Collections.Generic.List<Rigidbody>();
+        List<Rigidbody> objects = new List<Rigidbody>();
 
         foreach (Rigidbody rb in allRigidbodies)
         {
-            if (!rb.CompareTag("Player"))
+            if (rb != null && !rb.CompareTag("Player"))
             {
                 objects.Add(rb);
             }
@@ -54,9 +64,30 @@ public class WorldStateManager : MonoBehaviour
         savedKinematicStates = new bool[worldObjects.Length];
         savedGravityStates = new bool[worldObjects.Length];
 
-        Debug.Log("World Objects Found: " + worldObjects.Length);
+        // Find all Enemy NavMeshAgents
+        enemies =
+            FindObjectsByType<NavMeshAgent>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None
+            );
+
+        enemyStartingPositions = new Vector3[enemies.Length];
+        enemyStartingRotations = new Quaternion[enemies.Length];
+
+        // Save original enemy positions permanently
+        for (int i = 0; i < enemies.Length; i++)
+        {
+            enemyStartingPositions[i] = enemies[i].transform.position;
+            enemyStartingRotations[i] = enemies[i].transform.rotation;
+        }
+
+        Debug.Log(
+            "World Objects Found: " + worldObjects.Length +
+            " | Enemies Found: " + enemies.Length
+        );
     }
 
+    // Save environment state at each checkpoint
     public void SaveWorldState()
     {
         for (int i = 0; i < worldObjects.Length; i++)
@@ -79,9 +110,10 @@ public class WorldStateManager : MonoBehaviour
         Debug.Log("World State Saved!");
     }
 
-    
-public void RestoreWorldState()
+    // Restore environment and return enemy to original position
+    public void RestoreWorldState()
     {
+        // Restore movable objects to last checkpoint state
         for (int i = 0; i < worldObjects.Length; i++)
         {
             Rigidbody rb = worldObjects[i];
@@ -110,11 +142,42 @@ public void RestoreWorldState()
                 continue;
 
             rb.isKinematic = savedKinematicStates[i];
+
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        // Return every enemy to its original starting position
+        for (int i = 0; i < enemies.Length; i++)
+        {
+            NavMeshAgent agent = enemies[i];
+
+            if (agent == null)
+                continue;
+
+            agent.isStopped = true;
+            agent.ResetPath();
+
+            if (agent.enabled && agent.isOnNavMesh)
+            {
+                agent.Warp(enemyStartingPositions[i]);
+            }
+            else
+            {
+                agent.transform.position = enemyStartingPositions[i];
+            }
+
+            agent.transform.rotation = enemyStartingRotations[i];
+
+            if (agent.enabled)
+            {
+                agent.velocity = Vector3.zero;
+                agent.isStopped = false;
+            }
         }
 
         Physics.SyncTransforms();
 
-        Debug.Log("World State Restored!");
+        Debug.Log("World State Restored! Enemy returned to starting position.");
     }
-
 }

@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using Unity.Cinemachine;
 using System.Collections;
 
 public class CheckpointManager : MonoBehaviour
@@ -12,18 +13,18 @@ public class CheckpointManager : MonoBehaviour
     [SerializeField] private Transform startingRespawnPoint;
 
     [Header("Camera")]
-    [SerializeField] private PlayerLook playerLook;
+    [SerializeField] private CinemachineBrain cinemachineBrain;
 
     [Header("Screen Effect")]
     [SerializeField] private Volume globalVolume;
-    [SerializeField] private float fadeDuration = 1f;
+    [SerializeField] private float fadeDuration = 1.2f;
     [SerializeField] private float deathDuration = 3f;
+    [SerializeField] private float deathSaturation = -65f;
 
     private Vector3 lastCheckpointPosition;
     private float lastCameraRotation;
 
     private ColorAdjustments colorAdjustments;
-
     private float normalSaturation;
     private float normalExposure;
 
@@ -48,10 +49,8 @@ public class CheckpointManager : MonoBehaviour
 
     private void Start()
     {
-        // Save initial environment state
         WorldStateManager.Instance.SaveWorldState();
 
-        // Get Color Adjustments
         if (globalVolume != null)
         {
             globalVolume.profile.TryGet(out colorAdjustments);
@@ -61,24 +60,20 @@ public class CheckpointManager : MonoBehaviour
                 normalSaturation = colorAdjustments.saturation.value;
                 normalExposure = colorAdjustments.postExposure.value;
             }
-            else
-            {
-                Debug.LogError("Color Adjustments not found!");
-            }
         }
 
-        if (playerLook == null)
-        {
-            Debug.LogError("PlayerLook is not assigned!");
-        }
+        if (cinemachineBrain == null)
+            Debug.LogError("Cinemachine Brain is not assigned!");
     }
 
     public void SetCheckpoint(Vector3 position, float cameraRotation)
     {
+        if (isRespawning)
+            return;
+
         lastCheckpointPosition = position;
         lastCameraRotation = cameraRotation;
 
-        // Save environment at checkpoint
         WorldStateManager.Instance.SaveWorldState();
 
         Debug.Log("Checkpoint Saved: " + position);
@@ -91,43 +86,29 @@ public class CheckpointManager : MonoBehaviour
 
         isRespawning = true;
 
-        // Freeze camera movement
-        if (playerLook != null)
-        {
-            playerLook.SetLookEnabled(false);
-        }
+        if (cinemachineBrain != null)
+            cinemachineBrain.enabled = false;
 
         StartCoroutine(FallAndRespawn());
     }
 
     private IEnumerator FallAndRespawn()
     {
-        // Smoothly change to grayscale
         yield return StartCoroutine(
-            ChangeScreenEffect(-100f, -1f, fadeDuration)
+            ChangeScreenEffect(deathSaturation, normalExposure, fadeDuration)
         );
 
-        // Wait until total death duration
         float remainingTime = Mathf.Max(0f, deathDuration - fadeDuration);
 
         yield return new WaitForSecondsRealtime(remainingTime);
 
-        // Respawn player
         RespawnPlayer();
 
-        // Resume camera at checkpoint position
-        if (playerLook != null)
-        {
-            playerLook.SetLookEnabled(true);
-        }
+        if (cinemachineBrain != null)
+            cinemachineBrain.enabled = true;
 
-        // Smoothly restore original screen colour
         yield return StartCoroutine(
-            ChangeScreenEffect(
-                normalSaturation,
-                normalExposure,
-                fadeDuration
-            )
+            ChangeScreenEffect(normalSaturation, normalExposure, fadeDuration)
         );
 
         isRespawning = false;
@@ -143,7 +124,6 @@ public class CheckpointManager : MonoBehaviour
 
         float startSaturation = colorAdjustments.saturation.value;
         float startExposure = colorAdjustments.postExposure.value;
-
         float timer = 0f;
 
         if (duration <= 0f)
@@ -158,7 +138,6 @@ public class CheckpointManager : MonoBehaviour
             timer += Time.unscaledDeltaTime;
 
             float t = Mathf.Clamp01(timer / duration);
-
             t = Mathf.SmoothStep(0f, 1f, t);
 
             colorAdjustments.saturation.value =
@@ -176,7 +155,6 @@ public class CheckpointManager : MonoBehaviour
 
     public void RespawnPlayer()
     {
-        // Restore environment first
         WorldStateManager.Instance.RestoreWorldState();
 
         GameObject player = GameObject.FindGameObjectWithTag("Player");
@@ -201,7 +179,6 @@ public class CheckpointManager : MonoBehaviour
         else
         {
             player.transform.position = lastCheckpointPosition;
-
             player.transform.rotation = Quaternion.Euler(
                 0f,
                 lastCameraRotation,

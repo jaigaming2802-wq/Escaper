@@ -10,14 +10,14 @@ public class Checkpoint : MonoBehaviour
 
         Collider checkpointCollider = GetComponent<Collider>();
 
-        if (checkpointCollider != null)
-        {
-            Transform cameraTransform = Camera.main.transform;
+        if (checkpointCollider == null)
+            return;
 
-            CheckpointManager.Instance.SetCheckpoint(
-                checkpointCollider.bounds.center,
-                cameraTransform.eulerAngles.y
-            );
-        }
+        Transform cameraTransform = Camera.main.transform;
+
+        CheckpointManager.Instance.SetCheckpoint(
+            checkpointCollider.bounds.center,
+            cameraTransform.eulerAngles.y
+        );
     }
 }
